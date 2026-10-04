@@ -86,7 +86,9 @@ export type Database = {
           atm_id: string
           created_at: string
           id: string
-          view_id: string
+          source: string | null
+          user_id: string | null
+          view_id: string | null
         }
         Insert: {
           agent_id: string
@@ -94,7 +96,9 @@ export type Database = {
           atm_id: string
           created_at?: string
           id?: string
-          view_id: string
+          source?: string | null
+          user_id?: string | null
+          view_id?: string | null
         }
         Update: {
           agent_id?: string
@@ -102,7 +106,9 @@ export type Database = {
           atm_id?: string
           created_at?: string
           id?: string
-          view_id?: string
+          source?: string | null
+          user_id?: string | null
+          view_id?: string | null
         }
         Relationships: [
           {
@@ -202,6 +208,110 @@ export type Database = {
           },
         ]
       }
+      atm_favorites: {
+        Row: {
+          atm_id: string
+          created_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          atm_id: string
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          atm_id?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "atm_favorites_atm_id_fkey"
+            columns: ["atm_id"]
+            isOneToOne: false
+            referencedRelation: "atms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "atm_favorites_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      ad_unlocks: {
+        Row: {
+          atm_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          atm_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          atm_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_unlocks_atm_id_fkey"
+            columns: ["atm_id"]
+            isOneToOne: false
+            referencedRelation: "atms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ad_unlocks_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      anon_ad_unlocks: {
+        Row: {
+          atm_id: string
+          created_at: string
+          device_id: string
+          expires_at: string
+        }
+        Insert: {
+          atm_id: string
+          created_at?: string
+          device_id: string
+          expires_at: string
+        }
+        Update: {
+          atm_id?: string
+          created_at?: string
+          device_id?: string
+          expires_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "anon_ad_unlocks_atm_id_fkey"
+            columns: ["atm_id"]
+            isOneToOne: false
+            referencedRelation: "atms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       referral_earnings: {
         Row: {
           agent_id: string
@@ -287,36 +397,6 @@ export type Database = {
             referencedColumns: ["user_id"]
           },
         ]
-      }
-      atm_views: {
-        Row: {
-          agent_id: string | null
-          atm_id: string
-          expires_at: string
-          granted_at: string
-          id: string
-          is_active: boolean
-          user_id: string
-        }
-        Insert: {
-          agent_id?: string | null
-          atm_id: string
-          expires_at?: string
-          granted_at?: string
-          id?: string
-          is_active?: boolean
-          user_id: string
-        }
-        Update: {
-          agent_id?: string | null
-          atm_id?: string
-          expires_at?: string
-          granted_at?: string
-          id?: string
-          is_active?: boolean
-          user_id?: string
-        }
-        Relationships: []
       }
       atms: {
         Row: {
@@ -558,6 +638,66 @@ export type Database = {
         }
         Relationships: []
       }
+      flyer_submissions: {
+        Row: {
+          agent_id: string
+          amount_kz: number
+          atm_id: string
+          created_at: string
+          distance_m: number
+          id: string
+          latitude: number
+          longitude: number
+          obs: string | null
+          photo_url: string
+          review_notes: string | null
+          status: string
+        }
+        Insert: {
+          agent_id: string
+          amount_kz?: number
+          atm_id: string
+          created_at?: string
+          distance_m: number
+          id?: string
+          latitude: number
+          longitude: number
+          obs?: string | null
+          photo_url: string
+          review_notes?: string | null
+          status?: string
+        }
+        Update: {
+          agent_id?: string
+          amount_kz?: number
+          atm_id?: string
+          created_at?: string
+          distance_m?: number
+          id?: string
+          latitude?: number
+          longitude?: number
+          obs?: string | null
+          photo_url?: string
+          review_notes?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "flyer_submissions_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "flyer_submissions_atm_id_fkey"
+            columns: ["atm_id"]
+            isOneToOne: false
+            referencedRelation: "atms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       password_reset_tokens: {
         Row: {
           id: string
@@ -682,6 +822,35 @@ export type Database = {
           views_balance?: number
         }
         Relationships: []
+      }
+      push_tokens: {
+        Row: {
+          platform: string | null
+          token: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          platform?: string | null
+          token: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          platform?: string | null
+          token?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
@@ -907,32 +1076,6 @@ export type Database = {
           },
         ]
       }
-      daily_view_usage: {
-        Row: {
-          user_id: string
-          view_count: number
-          view_date: string
-        }
-        Insert: {
-          user_id: string
-          view_count?: number
-          view_date?: string
-        }
-        Update: {
-          user_id?: string
-          view_count?: number
-          view_date?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "daily_view_usage_user_id_fkey"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["user_id"]
-          },
-        ]
-      }
     }
     Views: {
       [_ in never]: never
@@ -947,7 +1090,6 @@ export type Database = {
       unban_user: { Args: { _user_id: string }; Returns: undefined }
       is_user_banned: { Args: Record<string, never>; Returns: boolean }
       complete_withdrawal: { Args: { _withdrawal_id: string }; Returns: Json }
-      consume_atm_view: { Args: { _atm_id: string }; Returns: Json }
       has_role: {
         Args: {
           _user_id: string
@@ -1027,6 +1169,25 @@ export type Database = {
           p_reference_id?: string
         }
         Returns: string
+      }
+      create_ad_unlock: { Args: { p_atm_id: string }; Returns: boolean }
+      create_ad_unlock_anon: {
+        Args: { p_device_id: string; p_atm_id: string }
+        Returns: string
+      }
+      create_flyer_submission: {
+        Args: {
+          p_atm_id: string
+          p_lat: number
+          p_lng: number
+          p_photo_url: string
+          p_obs?: string
+        }
+        Returns: string
+      }
+      approve_flyer_submission: {
+        Args: { p_submission_id: string; p_approve: boolean; p_reason?: string }
+        Returns: undefined
       }
     }
     Enums: {

@@ -1,18 +1,30 @@
 import React from 'react'
-import { View, Text, TouchableOpacity, ScrollView, Pressable, ActivityIndicator } from 'react-native'
+import { View, Text, TouchableOpacity, ScrollView, Pressable } from 'react-native'
 import type { ATMWithDistance } from '../../hooks/useATMs'
-import { getATMStatus, getATMColor } from '../../hooks/useATMs'
+import { getATMStatus } from '../../hooks/useATMs'
+import { timeSince } from '../../lib/time'
+import { AppIcon } from '../ui/AppIcon'
+import { AppButton } from '../ui/AppButton'
+import { Badge } from '../ui/Badge'
+import { AdBanner } from '../ads/AdBanner'
+import { colors } from '@/theme/tokens'
 
 interface ATMDetailSheetProps {
   atm: ATMWithDistance | null
   visible: boolean
   unlocked: boolean
   unlocking: boolean
-  isPremium: boolean
-  remainingViews: number
+  isLoggedIn: boolean
+  showNudge?: boolean
+  userVote?: 'like' | 'dislike' | null
+  agentRating?: { likes: number; dislikes: number } | null
+  isFavorite?: boolean
+  onToggleFavorite?: () => void
+  onVote?: (value: 'like' | 'dislike') => void
   onClose: () => void
-  onUnlock: () => void
-  onOpenPremium: () => void
+  onWatchAd: () => void
+  adLoading?: boolean
+  onCreateAccount: () => void
 }
 
 export function ATMDetailSheet({
@@ -20,30 +32,45 @@ export function ATMDetailSheet({
   visible,
   unlocked,
   unlocking,
-  isPremium,
-  remainingViews,
+  isLoggedIn,
+  showNudge = false,
+  userVote,
+  agentRating,
+  isFavorite,
+  onToggleFavorite,
+  onVote,
   onClose,
-  onUnlock,
-  onOpenPremium,
+  onWatchAd,
+  adLoading = false,
+  onCreateAccount,
 }: ATMDetailSheetProps) {
   if (!visible || !atm) return null
 
   const status = getATMStatus(atm)
-  const color = getATMColor(status)
   const statusLabel =
     status === 'cash' ? 'Com Dinheiro' :
     status === 'no_cash' ? 'Sem Dinheiro' :
     'Fora de Serviço'
 
-  const timeSince = (date: string) => {
-    const diff = Date.now() - new Date(date).getTime()
-    const minutes = Math.floor(diff / 60000)
-    if (minutes < 60) return `há ${minutes}min`
-    const hours = Math.floor(minutes / 60)
-    if (hours < 24) return `há ${hours}h`
-    const days = Math.floor(hours / 24)
-    return `há ${days}d`
-  }
+  const infoTile = (label: string, value: string, ok: boolean) => (
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: colors.surface,
+        borderRadius: 12,
+        borderCurve: 'continuous',
+        padding: 12,
+      }}
+    >
+      <Text style={{ fontSize: 12, color: colors.text.tertiary }}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>
+        <AppIcon name={ok ? 'checkmark-circle' : 'close-circle'} size={14} color={ok ? '#4CAF6B' : '#EA4335'} />
+        <Text style={{ fontSize: 15, fontWeight: '700', color: ok ? '#4CAF6B' : '#EA4335' }}>
+          {value}
+        </Text>
+      </View>
+    </View>
+  )
 
   return (
     <View
@@ -53,14 +80,15 @@ export function ATMDetailSheet({
         left: 0,
         right: 0,
         backgroundColor: '#fff',
-        borderTopLeftRadius: 20,
-        borderTopRightRadius: 20,
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        borderCurve: 'continuous',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: -4 },
-        shadowOpacity: 0.15,
-        shadowRadius: 12,
-        elevation: 8,
-        maxHeight: unlocked ? '50%' : '30%',
+        shadowOpacity: 0.12,
+        shadowRadius: 16,
+        elevation: 10,
+        maxHeight: unlocked ? '50%' : '42%',
       }}
     >
       <Pressable onPress={onClose} style={{ alignItems: 'center', paddingTop: 12, paddingBottom: 4 }}>
@@ -68,137 +96,205 @@ export function ATMDetailSheet({
       </Pressable>
 
       {unlocked ? (
-        <ScrollView style={{ paddingHorizontal: 20, paddingBottom: 24 }}>
+        <ScrollView style={{ paddingHorizontal: 20, paddingBottom: 24 }} contentContainerStyle={{ paddingTop: 4 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 18, fontWeight: '700', color: '#111827' }}>{atm.bank_name}</Text>
-              <Text style={{ fontSize: 14, color: '#6B7280', marginTop: 2 }}>{atm.address}</Text>
+              <Text style={{ fontSize: 18, fontWeight: '700', color: colors.text.primary }}>{atm.bank_name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
+                <AppIcon name="location-outline" size={14} color={colors.text.secondary} />
+                <Text style={{ fontSize: 14, color: colors.text.secondary, flex: 1 }}>{atm.address}</Text>
+              </View>
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color }} />
-              <Text style={{ fontSize: 13, fontWeight: '600', color }}>{statusLabel}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              {/* Visível para todos: o toque é que faz soft gate (ver map.tsx) */}
+              {onToggleFavorite && (
+                <TouchableOpacity
+                  onPress={onToggleFavorite}
+                  hitSlop={10}
+                  style={{ padding: 2 }}
+                >
+                  <AppIcon name={isFavorite ? 'heart' : 'heart-outline'} size={22} color={isFavorite ? '#EA4335' : colors.text.secondary} />
+                </TouchableOpacity>
+              )}
+              <Badge
+                variant={status === 'cash' ? 'success' : status === 'no_cash' ? 'danger' : 'neutral'}
+                label={statusLabel}
+              />
             </View>
           </View>
 
           {(atm.cidade || atm.provincia) && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 6 }}>
-              <Text style={{ fontSize: 13, color: '#9CA3AF' }}>
-                {[atm.cidade, atm.provincia].filter(Boolean).join(', ')}
-              </Text>
-            </View>
+            <Text style={{ fontSize: 13, color: colors.text.tertiary, marginBottom: 12 }}>
+              {[atm.cidade, atm.provincia].filter(Boolean).join(', ')}
+            </Text>
           )}
 
-          <View style={{ flexDirection: 'row', gap: 12, marginBottom: 16 }}>
-            <View style={{ flex: 1, backgroundColor: '#F9FAFB', borderRadius: 10, padding: 12 }}>
-              <Text style={{ fontSize: 12, color: '#9CA3AF' }}>Dinheiro</Text>
-              <Text style={{ fontSize: 16, fontWeight: '700', color: atm.has_cash ? '#34A853' : '#EA4335', marginTop: 2 }}>
-                {atm.has_cash ? 'Disponível' : 'Indisponível'}
-              </Text>
-            </View>
-            <View style={{ flex: 1, backgroundColor: '#F9FAFB', borderRadius: 10, padding: 12 }}>
-              <Text style={{ fontSize: 12, color: '#9CA3AF' }}>Papel</Text>
-              <Text style={{ fontSize: 16, fontWeight: '700', color: atm.has_paper ? '#34A853' : '#EA4335', marginTop: 2 }}>
-                {atm.has_paper ? 'Disponível' : 'Indisponível'}
-              </Text>
-            </View>
+          <View style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }}>
+            {infoTile('Dinheiro', atm.has_cash ? 'Disponível' : 'Indisponível', !!atm.has_cash)}
+            {infoTile('Papel', atm.has_paper ? 'Disponível' : 'Indisponível', !!atm.has_paper)}
           </View>
 
           {atm.fila && (
-            <View style={{ backgroundColor: '#F9FAFB', borderRadius: 10, padding: 12, marginBottom: 12 }}>
-              <Text style={{ fontSize: 12, color: '#9CA3AF' }}>Fila</Text>
-              <Text style={{ fontSize: 16, fontWeight: '700', color: '#111827', marginTop: 2 }}>{atm.fila}</Text>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                backgroundColor: colors.surface,
+                borderRadius: 12,
+                padding: 12,
+                marginBottom: 12,
+              }}
+            >
+              <AppIcon name="people-outline" size={16} color={colors.text.secondary} />
+              <View>
+                <Text style={{ fontSize: 12, color: colors.text.tertiary }}>Fila</Text>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text.primary }}>{atm.fila}</Text>
+              </View>
+            </View>
+          )}
+
+          {atm.agent_id && agentRating && (
+            <View style={{ backgroundColor: colors.brand[50], borderRadius: 12, padding: 12, marginBottom: 12 }}>
+              <Text style={{ fontSize: 12, color: colors.text.secondary, marginBottom: 8 }}>
+                Avalie a fiabilidade deste ATM — ajude a comunidade!
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <TouchableOpacity
+                  onPress={() => onVote?.('like')}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    backgroundColor: userVote === 'like' ? '#4CAF6B' : '#fff',
+                    borderRadius: 10,
+                    paddingVertical: 8,
+                    paddingHorizontal: 14,
+                    borderWidth: 1,
+                    borderColor: userVote === 'like' ? '#4CAF6B' : colors.border,
+                  }}
+                >
+                  <AppIcon name="thumbs-up" size={15} color={userVote === 'like' ? '#fff' : '#4CAF6B'} />
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: userVote === 'like' ? '#fff' : '#4CAF6B' }}>
+                    {agentRating.likes}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => onVote?.('dislike')}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    backgroundColor: userVote === 'dislike' ? '#EF4444' : '#fff',
+                    borderRadius: 10,
+                    paddingVertical: 8,
+                    paddingHorizontal: 14,
+                    borderWidth: 1,
+                    borderColor: userVote === 'dislike' ? '#EF4444' : colors.border,
+                  }}
+                >
+                  <AppIcon name="thumbs-down" size={15} color={userVote === 'dislike' ? '#fff' : '#EF4444'} />
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: userVote === 'dislike' ? '#fff' : '#EF4444' }}>
+                    {agentRating.dislikes}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           )}
 
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-            <Text style={{ fontSize: 12, color: '#9CA3AF' }}>
-              Actualizado {timeSince(atm.last_updated)}
-            </Text>
-            {atm.distance !== undefined && (
-              <Text style={{ fontSize: 12, color: '#9CA3AF' }}>
-                {atm.distance < 1 ? `${Math.round(atm.distance * 1000)}m` : `${atm.distance.toFixed(1)}km`}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <AppIcon name="time-outline" size={13} color={colors.text.tertiary} />
+              <Text style={{ fontSize: 12, color: colors.text.tertiary }}>
+                Actualizado {timeSince(atm.last_updated)}
               </Text>
-            )}
-          </View>
-        </ScrollView>
-      ) : (
-        <View style={{ paddingHorizontal: 20, paddingBottom: 24 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color }} />
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 16, fontWeight: '700', color: '#111827' }}>{atm.bank_name}</Text>
-              <Text style={{ fontSize: 13, color: '#9CA3AF' }}>{atm.address}</Text>
             </View>
-          </View>
-
-          {isPremium ? (
-            <TouchableOpacity
-              style={{
-                backgroundColor: '#10B981',
-                borderRadius: 12,
-                paddingVertical: 12,
-                alignItems: 'center',
-              }}
-              onPress={onUnlock}
-              disabled={unlocking}
-            >
-              {unlocking ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>Ver Detalhes</Text>
-              )}
-            </TouchableOpacity>
-          ) : remainingViews > 0 ? (
-            <TouchableOpacity
-              style={{
-                backgroundColor: '#10B981',
-                borderRadius: 12,
-                paddingVertical: 12,
-                alignItems: 'center',
-              }}
-              onPress={onUnlock}
-              disabled={unlocking}
-            >
-              {unlocking ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>
-                  Desbloquear ({remainingViews} restantes hoje)
-                </Text>
-              )}
-            </TouchableOpacity>
-          ) : (
-            <View>
-              <View
-                style={{
-                  backgroundColor: '#FEF3C7',
-                  borderRadius: 12,
-                  paddingVertical: 12,
-                  paddingHorizontal: 16,
-                  marginBottom: 10,
-                }}
-              >
-                <Text style={{ fontSize: 13, color: '#92400E', textAlign: 'center' }}>
-                  Limite diário de views atingido
+            {atm.distance !== undefined && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <AppIcon name="navigate-outline" size={13} color={colors.text.tertiary} />
+                <Text style={{ fontSize: 12, color: colors.text.tertiary }}>
+                  {atm.distance < 1 ? `${Math.round(atm.distance * 1000)}m` : `${atm.distance.toFixed(1)}km`}
                 </Text>
               </View>
-              <TouchableOpacity
-                style={{
-                  backgroundColor: '#F59E0B',
-                  borderRadius: 12,
-                  paddingVertical: 12,
-                  alignItems: 'center',
-                }}
-                onPress={onOpenPremium}
-              >
-                <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>
-                  👑 Upgrade Premium
+            )}
+          </View>
+
+          {!isLoggedIn && showNudge && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+                backgroundColor: colors.brand[50],
+                borderRadius: 12,
+                padding: 12,
+                marginTop: 12,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.text.primary }}>
+                  Criar conta grátis
                 </Text>
-              </TouchableOpacity>
+                <Text style={{ fontSize: 12, color: colors.text.secondary, marginTop: 2 }}>
+                  Guarda favoritos e avalia ATMs em qualquer dispositivo.
+                </Text>
+              </View>
+              <AppButton
+                label="Criar conta"
+                onPress={onCreateAccount}
+                size="sm"
+                variant="primary"
+                icon="person-add-outline"
+                haptic
+              />
             </View>
           )}
-        </View>
+        </ScrollView>
+      ) : (
+        <ScrollView style={{ paddingHorizontal: 20, paddingBottom: 24 }} contentContainerStyle={{ paddingTop: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#6B7280' }} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text.primary }}>{atm.bank_name}</Text>
+              <Text style={{ fontSize: 13, color: colors.text.tertiary }}>{atm.address}</Text>
+              {(atm.cidade || atm.provincia) && (
+                <Text style={{ fontSize: 12, color: colors.text.tertiary, marginTop: 2 }}>
+                  {[atm.cidade, atm.provincia].filter(Boolean).join(', ')}
+                </Text>
+              )}
+            </View>
+            {onToggleFavorite && (
+              <TouchableOpacity
+                onPress={onToggleFavorite}
+                hitSlop={10}
+                style={{ padding: 2 }}
+              >
+                <AppIcon name={isFavorite ? 'heart' : 'heart-outline'} size={22} color={isFavorite ? '#EA4335' : colors.text.secondary} />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <AppButton
+            label={adLoading ? 'A carregar anúncio...' : 'Ver anúncio para desbloquear'}
+            onPress={onWatchAd}
+            fullWidth
+            size="lg"
+            style={{ backgroundColor: colors.brand[600] }}
+            loading={unlocking || adLoading}
+            disabled={adLoading}
+            icon="play-circle-outline"
+            haptic
+          />
+
+          <Text style={{ fontSize: 12, color: colors.text.tertiary, marginTop: 10, textAlign: 'center' }}>
+            Ao ver o anúncio desbloqueias este ATM. O dono do ATM ganha por cada visita.
+          </Text>
+        </ScrollView>
       )}
+
+      <View style={{ alignItems: 'center', paddingBottom: 8, borderTopWidth: 1, borderTopColor: '#F3F4F6' }}>
+        <AdBanner />
+      </View>
     </View>
   )
 }

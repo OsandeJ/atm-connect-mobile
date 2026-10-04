@@ -1,136 +1,130 @@
 import React from 'react'
 import { View, TextInput, ScrollView, TouchableOpacity, Text } from 'react-native'
-
-const BANKS = ['all', 'BFA', 'BAI', 'BIC', 'Millennium', 'Solo', 'Atlantico', 'Equatorial', 'Keve']
-
-type ATMStatus = 'cash' | 'no_cash' | 'offline' | 'locked'
+import type { ATMStatus, SortMode } from '../../hooks/useATMs'
+import { CityDropdown } from './CityDropdown'
+import { SegmentedControl } from '../ui/SegmentedControl'
+import { AppIcon } from '../ui/AppIcon'
+import { colors, shadows } from '@/theme/tokens'
 
 interface MapFiltersProps {
   search: string
   onSearchChange: (text: string) => void
-  bank: string
-  onBankChange: (bank: string) => void
   status: ATMStatus | 'all'
   onStatusChange: (status: ATMStatus | 'all') => void
+  city: string
+  cities: string[]
+  onCityChange: (city: string) => void
+  sortMode: SortMode
+  onSortModeChange: (mode: SortMode) => void
 }
 
-export function MapFilters({ search, onSearchChange, bank, onBankChange, status, onStatusChange }: MapFiltersProps) {
+const STATUS_OPTIONS: { key: ATMStatus | 'all'; label: string; color?: string }[] = [
+  { key: 'all', label: 'Todos' },
+  { key: 'cash', label: 'Com dinheiro', color: '#4CAF6B' },
+  { key: 'no_cash', label: 'Sem dinheiro', color: '#EA4335' },
+  { key: 'offline', label: 'Offline', color: '#7F8C8D' },
+]
+
+function chip(
+  key: string,
+  label: string,
+  selected: boolean,
+  onPress: () => void,
+  color?: string
+) {
   return (
-    <View
+    <TouchableOpacity
+      key={key}
+      onPress={onPress}
       style={{
-        position: 'absolute',
-        top: 8,
-        left: 12,
-        right: 12,
-        zIndex: 10,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 12,
+        paddingVertical: 7,
+        borderRadius: 999,
+        borderCurve: 'continuous',
+        backgroundColor: selected ? colors.brand[500] : '#fff',
+        gap: 6,
+        borderWidth: 1,
+        borderColor: selected ? colors.brand[500] : colors.border,
+        ...(selected ? shadows.card : {}),
       }}
     >
+      {color && (
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: selected ? '#fff' : color }} />
+      )}
+      <Text style={{ fontSize: 13, fontWeight: '600', color: selected ? '#fff' : '#374151' }}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  )
+}
+
+export function MapFilters({
+  search,
+  onSearchChange,
+  status,
+  onStatusChange,
+  city,
+  cities,
+  onCityChange,
+  sortMode,
+  onSortModeChange,
+}: MapFiltersProps) {
+  return (
+    <View style={{ gap: 8 }}>
       <View
         style={{
-          backgroundColor: '#fff',
-          borderRadius: 12,
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.1,
-          shadowRadius: 8,
-          elevation: 4,
+          flexDirection: 'row',
+          alignItems: 'center',
+          backgroundColor: colors.surface,
+          borderRadius: 999,
+          borderCurve: 'continuous',
+          borderWidth: 1,
+          borderColor: colors.border,
+          paddingHorizontal: 14,
         }}
       >
+        <AppIcon name="search" size={17} color={colors.text.tertiary} />
         <TextInput
-          style={{
-            paddingHorizontal: 16,
-            paddingVertical: 12,
-            fontSize: 16,
-          }}
-          placeholder="Buscar ATM..."
+          style={{ flex: 1, paddingVertical: 11, paddingHorizontal: 10, fontSize: 15 }}
+          placeholder="Buscar ATM, banco ou cidade..."
+          placeholderTextColor={colors.text.tertiary}
           value={search}
           onChangeText={onSearchChange}
           returnKeyType="search"
         />
+        {search.length > 0 && (
+          <TouchableOpacity onPress={() => onSearchChange('')} style={{ padding: 2 }} hitSlop={10}>
+            <AppIcon name="close-circle" size={18} color={colors.text.tertiary} />
+          </TouchableOpacity>
+        )}
       </View>
 
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={{ marginTop: 8 }}
-        contentContainerStyle={{ gap: 6 }}
+        contentContainerStyle={{ gap: 8 }}
       >
-        {BANKS.map((b) => (
-          <TouchableOpacity
-            key={b}
-            onPress={() => onBankChange(b)}
-            style={{
-              paddingHorizontal: 12,
-              paddingVertical: 6,
-              borderRadius: 16,
-              backgroundColor: bank === b ? '#10B981' : '#fff',
-              shadowColor: '#000',
-              shadowOffset: { width: 0, height: 1 },
-              shadowOpacity: 0.05,
-              shadowRadius: 2,
-              elevation: 1,
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 13,
-                fontWeight: '600',
-                color: bank === b ? '#fff' : '#374151',
-              }}
-            >
-              {b === 'all' ? 'Todos' : b}
-            </Text>
-          </TouchableOpacity>
-        ))}
+        {STATUS_OPTIONS.map((s) =>
+          chip(s.key, s.label, status === s.key, () => onStatusChange(s.key), s.color)
+        )}
       </ScrollView>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={{ marginTop: 6 }}
-        contentContainerStyle={{ gap: 6 }}
-      >
-        {[
-          { key: 'all', label: 'Todos' },
-          { key: 'cash', label: 'Com dinheiro', color: '#34A853' },
-          { key: 'no_cash', label: 'Sem dinheiro', color: '#EA4335' },
-          { key: 'offline', label: 'Offline', color: '#7F8C8D' },
-        ].map((s) => (
-          <TouchableOpacity
-            key={s.key}
-            onPress={() => onStatusChange(s.key as ATMStatus | 'all')}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              paddingHorizontal: 10,
-              paddingVertical: 5,
-              borderRadius: 14,
-              backgroundColor: status === s.key ? '#10B981' : '#fff',
-              gap: 4,
-            }}
-          >
-            {s.color && (
-              <View
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: 4,
-                  backgroundColor: s.color,
-                }}
-              />
-            )}
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: '600',
-                color: status === s.key ? '#fff' : '#6B7280',
-              }}
-            >
-              {s.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <SegmentedControl
+          options={[
+            { key: 'proximity', label: 'Proximidade' },
+            { key: 'alphabetic', label: 'A-Z' },
+          ]}
+          value={sortMode}
+          onChange={onSortModeChange}
+          style={{ flex: 1 }}
+        />
+        {cities.length > 0 && (
+          <CityDropdown city={city} cities={cities} onCityChange={onCityChange} />
+        )}
+      </View>
     </View>
   )
 }

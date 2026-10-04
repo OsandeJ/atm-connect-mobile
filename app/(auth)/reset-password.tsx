@@ -1,80 +1,73 @@
-import { useState } from 'react'
-import { View, Text, TextInput, TouchableOpacity, Alert, KeyboardAvoidingView, Platform } from 'react-native'
-import { useRouter, Link } from 'expo-router'
-import { useAuth } from '../../src/hooks/useAuth'
+import { View, Text, TouchableOpacity, Linking, Platform } from 'react-native'
+import { Link } from 'expo-router'
+import { LinearGradient } from 'expo-linear-gradient'
+import { AppButton } from '../../src/components/ui/AppButton'
+import { AppIcon } from '../../src/components/ui/AppIcon'
+import { HeaderBackButton } from '../../src/components/navigation/HeaderBackButton'
+import { supportWhatsAppUrl } from '../../src/lib/support'
+import { colors, brandGradient } from '../../src/theme/tokens'
 
 export default function ResetPasswordScreen() {
-  const [email, setEmail] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [sent, setSent] = useState(false)
-  const { resetPassword } = useAuth()
-  const router = useRouter()
-
-  const handleReset = async () => {
-    if (!email) {
-      Alert.alert('Erro', 'Insira o seu email')
-      return
-    }
-    setLoading(true)
-    const { error } = await resetPassword(email)
-    setLoading(false)
-    if (error) {
-      Alert.alert('Erro', error.message)
-    } else {
-      setSent(true)
-    }
-  }
-
-  if (sent) {
-    return (
-      <View className="flex-1 items-center justify-center bg-white px-8">
-        <Text className="text-2xl font-bold text-brand-600 mb-4">Email enviado!</Text>
-        <Text className="text-gray-500 text-center mb-8">
-          Verifique a sua caixa de entrada e siga as instruções para redefinir a senha.
-        </Text>
-        <Link href="/(auth)/login" asChild>
-          <TouchableOpacity className="bg-brand-500 rounded-lg py-3 px-8">
-            <Text className="text-white font-semibold">Voltar ao login</Text>
-          </TouchableOpacity>
-        </Link>
-      </View>
-    )
-  }
-
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      className="flex-1 bg-white"
-    >
-      <View className="flex-1 justify-center px-8">
-        <Text className="text-2xl font-bold text-gray-800 mb-2">Recuperar senha</Text>
-        <Text className="text-gray-500 mb-8">
-          Insira o seu email e enviaremos instruções para redefinir a sua senha.
-        </Text>
+    <View className="flex-1 bg-white">
+      <LinearGradient
+        colors={brandGradient as unknown as [string, string]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{ paddingTop: Platform.OS === 'ios' ? 60 : 44, paddingHorizontal: 24, paddingBottom: 32 }}
+      >
+        <HeaderBackButton fallback="/(tabs)/map" color="#fff" />
+        <View style={{ marginTop: 16 }}>
+          <Text style={{ fontSize: 26, fontWeight: '800', color: '#fff', letterSpacing: -0.4 }}>
+            Recuperar senha
+          </Text>
+          <Text style={{ fontSize: 15, color: 'rgba(255,255,255,0.85)', marginTop: 4 }}>
+            Estamos aqui para ajudar
+          </Text>
+        </View>
+      </LinearGradient>
 
-        <View className="space-y-4">
-          <View>
-            <Text className="text-sm font-medium text-gray-700 mb-1">Email</Text>
-            <TextInput
-              className="border border-gray-300 rounded-lg px-4 py-3 text-base"
-              placeholder="seu@email.com"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
+      <View style={{ marginTop: -22, paddingHorizontal: 24 }}>
+        <View
+          style={{
+            backgroundColor: '#fff',
+            borderRadius: 20,
+            borderCurve: 'continuous',
+            padding: 20,
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 6 },
+            shadowOpacity: 0.08,
+            shadowRadius: 20,
+            elevation: 4,
+            alignItems: 'center',
+          }}
+        >
+          <View
+            style={{
+              width: 64,
+              height: 64,
+              borderRadius: 32,
+              backgroundColor: colors.brand[50],
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginBottom: 14,
+            }}
+          >
+            <AppIcon name="chatbubble-ellipses-outline" size={30} color={colors.brand[500]} />
+          </View>
+          <Text style={{ fontSize: 15, color: colors.text.secondary, textAlign: 'center', lineHeight: 22 }}>
+            Para redefinir a tua senha, contacta o nosso suporte via WhatsApp. A nossa equipa irá ajudar o mais rápido possível.
+          </Text>
+
+          <View style={{ marginTop: 20, width: '100%' }}>
+            <AppButton
+              label="Contactar suporte via WhatsApp"
+              onPress={() => Linking.openURL(supportWhatsAppUrl('Olá, preciso de ajuda para recuperar a senha da minha conta no ATM Connect.'))}
+              fullWidth
+              icon="logo-whatsapp"
+              haptic
             />
           </View>
-
-          <TouchableOpacity
-            onPress={handleReset}
-            disabled={loading}
-            className="bg-brand-500 rounded-lg py-4 items-center"
-          >
-            <Text className="text-white font-semibold text-base">
-              {loading ? 'Enviando...' : 'Enviar instruções'}
-            </Text>
-          </TouchableOpacity>
         </View>
 
         <Link href="/(auth)/login" asChild>
@@ -83,6 +76,6 @@ export default function ResetPasswordScreen() {
           </TouchableOpacity>
         </Link>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   )
 }

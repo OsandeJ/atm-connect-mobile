@@ -15,6 +15,8 @@ interface AgentATM {
   agent_id: string | null
 }
 
+type AgentATMRow = AgentATM & { status_approval: string | null }
+
 interface AgentStats {
   totalATMs: number
   totalEarnings: number
@@ -23,9 +25,16 @@ interface AgentStats {
   availableBalance: number
 }
 
+interface AgentRating {
+  likes: number
+  dislikes: number
+  total_ratings: number
+}
+
 export function useAgent() {
-  const { user, profile } = useAuth()
+  const { user, profile, isAgent: isAuthAgent } = useAuth()
   const [atms, setAtms] = useState<AgentATM[]>([])
+  const [pendingAtms, setPendingAtms] = useState<AgentATM[]>([])
   const [stats, setStats] = useState<AgentStats>({
     totalATMs: 0,
     totalEarnings: 0,
@@ -33,19 +42,24 @@ export function useAgent() {
     totalWithdrawn: 0,
     availableBalance: 0,
   })
+  const [agentRating, setAgentRating] = useState<AgentRating | null>(null)
+  const [commissionPct, setCommissionPct] = useState(20)
+  const [pendingCount, setPendingCount] = useState(0)
+  const [hasApprovedAtm, setHasApprovedAtm] = useState(false)
   const [loading, setLoading] = useState(true)
   const [updating, setUpdating] = useState<string | null>(null)
+  const [atmsError, setAtmsError] = useState<string | null>(null)
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (opts?: { silent?: boolean }) => {
     if (!user) return
-    setLoading(true)
+    if (!opts?.silent) setLoading(true)
     try {
-      const [atmsRes, earningsRes, withdrawalsRes] = await Promise.all([
+      const [atmsRes, earningsRes, withdrawalsRes, ratingRes, commissionRes, profileRes] = await Promise.all([
         supabase
           .from('atms')
-          .select('id, bank_name, address, has_cash, has_paper, fila, status, obs, last_updated, agent_id')
+          .select('id, bank_name, address, has_cash, has_paper, fila, status, obs, last_updated, agent_id, status_approval')
           .eq('agent_id', user.id)
-          .eq('status_approval', 'approved'),
+          .in('status_approval', ['approved', 'pending']),
         supabase
           .from('agent_earnings')
           .select('amount_kz')
@@ -54,33 +68,69 @@ export function useAgent() {
           .from('withdrawals')
           .select('amount_kz, status')
           .eq('agent_id', user.id),
+        supabase.rpc('get_agent_rating_stats', { _agent_id: user.id, _user_id: user.id }),
+        supabase
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'referral_commission_pct')
+          .maybeSingle(),
+        supabase
+          .from('profiles')
+          .select('agent_balance_kz')
+          .eq('user_id', user.id)
+          .maybeSingle(),
       ])
 
-      const agentAtms = (atmsRes.data ?? []) as AgentATM[]
+      setAtmsError(atmsRes.error ? `status=${atmsRes.status} ${atmsRes.error.message}` : null)
+
+      const agentAtms = (atmsRes.data ?? []) as AgentATMRow[]
+      const approvedAtms = agentAtms.filter((a) => a.status_approval === 'approved')
+      const pendingRows = agentAtms.filter((a) => a.status_approval === 'pending')
       const totalEarnings = (earningsRes.data ?? []).reduce((s, e) => s + Number(e.amount_kz), 0)
       const totalViews = earningsRes.data?.length ?? 0
       const totalWithdrawn = (withdrawalsRes.data ?? [])
         .filter((w) => w.status === 'completed')
         .reduce((s, w) => s + Number(w.amount_kz), 0)
 
-      setAtms(agentAtms)
+      setAtms(approvedAtms)
+      setPendingAtms(pendingRows)
+      setPendingCount(pendingRows.length)
+      setHasApprovedAtm(approvedAtms.length > 0)
       setStats({
-        totalATMs: agentAtms.length,
+        totalATMs: approvedAtms.length,
         totalEarnings,
         totalViews,
         totalWithdrawn,
-        availableBalance: Math.max(0, (profile?.agent_balance_kz ?? 0)),
+        availableBalance: Math.max(0, Number(profileRes.data?.agent_balance_kz ?? profile?.agent_balance_kz ?? 0)),
       })
+
+      if (ratingRes.data) {
+        const parsed = ratingRes.data as unknown as { likes: number; dislikes: number; total: number }
+        setAgentRating(
+          Number(parsed.total) > 0
+            ? { likes: Number(parsed.likes), dislikes: Number(parsed.dislikes), total_ratings: Number(parsed.total) }
+            : null
+        )
+      } else {
+        setAgentRating(null)
+      }
+
+      if (commissionRes.data?.value) {
+        const pct = Number(commissionRes.data.value)
+        if (!isNaN(pct) && pct > 0) setCommissionPct(pct)
+      }
     } catch (err) {
       console.error('Error fetching agent data:', err)
     } finally {
-      setLoading(false)
+      if (!opts?.silent) setLoading(false)
     }
   }, [user, profile?.agent_balance_kz])
 
   useEffect(() => {
     fetchData()
   }, [fetchData])
+
+  const refetchSilent = useCallback(() => fetchData({ silent: true }), [fetchData])
 
   const updateATM = useCallback(async (atmId: string, updates: Partial<AgentATM>) => {
     setUpdating(atmId)
@@ -135,15 +185,23 @@ export function useAgent() {
 
   return {
     atms,
+    pendingAtms,
+    pendingCount,
+    hasApprovedAtm,
     stats,
+    agentRating,
+    commissionPct,
+    referralCode: profile?.referral_code ?? null,
     loading,
     updating,
+    atmsError,
     refetch: fetchData,
+    refetchSilent,
     toggleCash,
     togglePaper,
     setFila,
     setStatus,
     setObs,
-    isAgent: profile?.role === 'agent',
+    isAgent: isAuthAgent,
   }
 }

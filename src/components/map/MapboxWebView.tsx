@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef } from 'react'
 import { WebView } from 'react-native-webview'
 import type { ATMWithDistance } from '../../hooks/useATMs'
 import { getATMStatus, getATMColor } from '../../hooks/useATMs'
@@ -9,14 +9,21 @@ interface MapboxWebViewProps {
   userLocation: LocationState
   selectedATMId: string | null
   onATMPress: (atm: ATMWithDistance) => void
+  lockedIds?: Set<string>
+  isPremium?: boolean
 }
 
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN || ''
 
-function buildHTML(atms: ATMWithDistance[], userLocation: LocationState): string {
+const LOCKED_COLOR = '#9CA3AF'
+
+function buildGeoJSON(atms: ATMWithDistance[], lockedIds?: Set<string>, isPremium?: boolean) {
   const features = atms.map((atm) => {
-    const status = getATMStatus(atm)
-    const color = getATMColor(status)
+    // O lock depende apenas do unlock válido — funciona igual para
+    // visitantes anónimos e registados.
+    const locked = !isPremium && !lockedIds?.has(atm.id)
+    const status = locked ? 'locked' : getATMStatus(atm)
+    const color = locked ? LOCKED_COLOR : getATMColor(status)
     return {
       type: 'Feature' as const,
       properties: {
@@ -33,10 +40,19 @@ function buildHTML(atms: ATMWithDistance[], userLocation: LocationState): string
     }
   })
 
-  const geojson = {
+  return {
     type: 'FeatureCollection' as const,
     features,
   }
+}
+
+function buildHTML(
+  atms: ATMWithDistance[],
+  userLocation: LocationState,
+  lockedIds?: Set<string>,
+  isPremium?: boolean
+): string {
+  const geojson = buildGeoJSON(atms, lockedIds, isPremium)
 
   const centerLng = userLocation?.longitude ?? 13.2894
   const centerLat = userLocation?.latitude ?? -8.8399
@@ -86,7 +102,7 @@ map.on('load', function() {
     source: 'atms',
     filter: ['has', 'point_count'],
     paint: {
-      'circle-color': '#4285F4',
+      'circle-color': '#2F7BF0',
       'circle-radius': ['step', ['get', 'point_count'], 20, 5, 28, 15, 36],
       'circle-stroke-width': 2,
       'circle-stroke-color': '#fff'
@@ -116,7 +132,8 @@ map.on('load', function() {
     paint: {
       'circle-color': ['get', 'color'],
       'circle-radius': 12,
-      'circle-stroke-width': 0
+      'circle-stroke-width': 2,
+      'circle-stroke-color': '#ffffff'
     }
   });
 
@@ -139,7 +156,7 @@ map.on('load', function() {
 
   if (${userLocation ? 'true' : 'false'}) {
     var userEl = document.createElement('div');
-    userEl.style.cssText = 'width:18px;height:18px;border-radius:50%;background:#4285F4;border:3px solid #fff;box-shadow:0 0 8px rgba(66,133,244,0.6);';
+    userEl.style.cssText = 'width:18px;height:18px;border-radius:50%;background:#2F7BF0;border:3px solid #fff;box-shadow:0 0 8px rgba(47,123,240,0.6);';
     new mapboxgl.Marker({ element: userEl })
       .setLngLat([${centerLng}, ${centerLat}])
       .addTo(map);
@@ -201,8 +218,11 @@ window.addEventListener('message', function(e) {
 </html>`
 }
 
-export function MapboxWebView({ atms, userLocation, selectedATMId, onATMPress }: MapboxWebViewProps) {
+export function MapboxWebView({ atms, userLocation, selectedATMId, onATMPress, lockedIds, isPremium }: MapboxWebViewProps) {
   const webRef = useRef<WebView>(null)
+
+  const html = useMemo(() => buildHTML(atms, userLocation, lockedIds, isPremium), [atms, userLocation, lockedIds, isPremium])
+  const geojson = useMemo(() => buildGeoJSON(atms, lockedIds, isPremium), [atms, lockedIds, isPremium])
 
   const handleMessage = useCallback(
     (event: any) => {
@@ -217,7 +237,21 @@ export function MapboxWebView({ atms, userLocation, selectedATMId, onATMPress }:
     [atms, onATMPress]
   )
 
-  const html = buildHTML(atms, userLocation)
+  const syncData = useCallback(() => {
+    webRef.current?.injectJavaScript(`window.updateData && window.updateData(${JSON.stringify(geojson)}); true;`)
+  }, [geojson])
+
+  useEffect(() => {
+    syncData()
+  }, [syncData])
+
+  useEffect(() => {
+    if (userLocation) {
+      webRef.current?.injectJavaScript(
+        `window.centerOn && window.centerOn(${userLocation.longitude}, ${userLocation.latitude}); true;`
+      )
+    }
+  }, [userLocation])
 
   return (
     <WebView
@@ -225,6 +259,8 @@ export function MapboxWebView({ atms, userLocation, selectedATMId, onATMPress }:
       source={{ html }}
       style={{ flex: 1 }}
       onMessage={handleMessage}
+      onLoad={syncData}
+      onError={(event) => console.warn('Map WebView error:', event.nativeEvent.description)}
       javaScriptEnabled
       originWhitelist={['*']}
       cacheEnabled={false}
